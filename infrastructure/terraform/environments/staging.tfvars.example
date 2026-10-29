@@ -1,0 +1,4 @@
+aws_region         = "us-east-1"
+environment        = "staging"
+app_name           = "recoverysim-ai"
+enable_ecs_service = false

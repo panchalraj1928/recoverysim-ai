@@ -1,0 +1,46 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.cache.redis_client import RedisClient
+from app.core.config import settings
+from app.core.logging import logger, setup_logging
+from app.db.init_db import init_db
+from app.db.session import SessionLocal, engine
+from app.llm.adapters import close_all_persistent_clients
+from app.monitoring.tracing import TracingService
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """Manages application startup lifecycle initialization and shutdown disposal."""
+    # 1. Setup structured logging
+    setup_logging()
+    logger.info(f"Starting {settings.PROJECT_NAME} in '{settings.ENVIRONMENT}' environment...")
+
+    # 2. Setup tracing
+    TracingService.setup_tracing()
+
+    # 3. Initialize database tables & seed initial development records
+    try:
+        with SessionLocal() as db:
+            init_db(db)
+        logger.info("Database initialized successfully.")
+    except Exception as exc:
+        logger.warning(f"Database initialization warning (will retry on incoming requests): {exc}")
+
+    # 4. Initialize Redis cache connection
+    try:
+        RedisClient.get_client()
+    except Exception as exc:
+        logger.warning(f"Background Redis cache unavailable: {exc}")
+
+    yield
+
+    # Shutdown lifecycle
+    logger.info("Shutting down RecoverySim AI backend...")
+    close_all_persistent_clients()
+    logger.info("Persistent LLM adapter clients closed.")
+    engine.dispose()
+    logger.info("Database connection pools disposed.")

@@ -1,0 +1,27 @@
+name: recoverysim-ai-test
+
+services:
+  test-runner:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: recoverysim-test-runner
+    command: ["pytest", "-v", "--durations=10"]
+    environment:
+      - ENVIRONMENT=testing
+      - TESTING=true
+      - DATABASE_URL=sqlite:///:memory:
+      - REDIS_URL=redis://redis-test:6379/0
+      - JWT_SECRET_KEY=test-secret-key-32-bytes-minimum-length!
+    depends_on:
+      redis-test:
+        condition: service_healthy
+
+  redis-test:
+    image: redis:7.2-alpine
+    container_name: recoverysim-redis-test
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 5

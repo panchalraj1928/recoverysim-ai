@@ -1,0 +1,70 @@
+name: recoverysim-ai-dev
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: recoverysim-backend-dev
+    command:
+      [
+        "sh",
+        "-c",
+        "python scripts/wait_for_dependencies.py && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload",
+      ]
+    volumes:
+      - ./backend/app:/app/app:ro
+      - ./backend/tests:/app/tests:ro
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg://recovery_api:${RECOVERY_API_DB_PASSWORD:-recovery_api_password}@db:5432/${POSTGRES_DB:-recoverysim}}
+      - REDIS_URL=redis://redis:6379/0
+      - ALLOW_AUTO_ACCOUNT_LINKING=true
+      - 'CORS_ORIGINS=["http://localhost:3000","http://127.0.0.1:3000"]'
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: recoverysim-db-dev
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-recoverysim}
+      - RECOVERY_API_DB_PASSWORD=${RECOVERY_API_DB_PASSWORD:-recovery_api_password}
+    volumes:
+      - postgres-dev-data:/var/lib/postgresql/data
+      - ./backend/deploy/postgres/init-dev-db.sh:/docker-entrypoint-initdb.d/01-init-dev-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-recoverysim}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: recoverysim-redis-dev
+    ports:
+      - "6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres-dev-data:
