@@ -299,3 +299,88 @@ def test_database_url_driver_normalization():
     )
 
     assert normalize_database_url("sqlite:///./recoverysim_dev.db") == "sqlite:///./recoverysim_dev.db"
+
+
+def test_production_rejects_sqlite_db_url():
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(
+            _env_file=None,
+            ENVIRONMENT="production",
+            JWT_SECRET_KEY="a" * 32,
+            DATABASE_URL="sqlite:///./recoverysim_dev.db",
+        )
+    assert "SQLite DATABASE_URL is forbidden in production" in str(exc_info.value)
+
+
+def test_production_startup_never_runs_schema_creation_or_admin_seeding(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from app.core.config import settings
+    from app.db import init_db as init_db_module
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+
+    create_all_called = False
+
+    def fail_if_called(*args, **kwargs):
+        nonlocal create_all_called
+        create_all_called = True
+        raise AssertionError("Base.metadata.create_all must not run in production!")
+
+    monkeypatch.setattr(init_db_module.Base.metadata, "create_all", fail_if_called)
+
+    mock_session = MagicMock()
+    init_db_module.init_db(mock_session)
+    init_db_module.seed_initial_data(mock_session)
+
+    assert create_all_called is False
+    mock_session.query.assert_not_called()
+    mock_session.add.assert_not_called()
+
+
+def test_serverless_and_transaction_pooler_engine_configuration():
+    from sqlalchemy.pool import NullPool, QueuePool
+
+    from app.db.session import build_engine
+
+    # 1. Supavisor transaction pooler (:6543 / pooler.supabase.com) uses NullPool
+    pooler_engine = build_engine(
+        "postgresql+psycopg://recovery_api:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres",
+        is_serverless=False,
+    )
+    assert isinstance(pooler_engine.pool, NullPool)
+    pooler_engine.dispose()
+
+    # 2. Vercel serverless runtime on direct port 5432 also uses NullPool
+    serverless_engine = build_engine(
+        "postgresql+psycopg://recovery_api:pass@db.example.com:5432/recoverysim",
+        is_serverless=True,
+    )
+    assert isinstance(serverless_engine.pool, NullPool)
+    serverless_engine.dispose()
+
+    # 3. Dedicated container/VM Postgres on port 5432 uses QueuePool
+    dedicated_engine = build_engine(
+        "postgresql+psycopg://recovery_api:pass@localhost:5432/recoverysim",
+        is_serverless=False,
+    )
+    assert isinstance(dedicated_engine.pool, QueuePool)
+    dedicated_engine.dispose()
+
+
+def test_vercel_api_entrypoint_exports_fastapi_app():
+    import importlib.util
+    from pathlib import Path
+
+    from fastapi import FastAPI
+
+    entrypoint_path = Path(__file__).resolve().parents[3] / "api" / "index.py"
+    assert entrypoint_path.exists(), "Root api/index.py Vercel entrypoint must exist"
+
+    spec = importlib.util.spec_from_file_location("vercel_api_index", entrypoint_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    assert hasattr(module, "app")
+    assert isinstance(module.app, FastAPI)

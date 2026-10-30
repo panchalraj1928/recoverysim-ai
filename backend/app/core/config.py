@@ -133,18 +133,23 @@ class Settings(BaseSettings):
                     "Provide a secure key with at least 32 characters via JWT_SECRET_KEY."
                 )
 
-            if not self.DATABASE_URL.startswith("sqlite"):
-                db_url_lower = self.DATABASE_URL.lower()
-                if "postgres:postgres@" in db_url_lower or "://postgres@" in db_url_lower:
-                    raise ValueError(
-                        "Connecting as superuser 'postgres' in production is forbidden. "
-                        "Use the restricted 'recovery_api' application role."
-                    )
-                if "recovery_api_password" in db_url_lower:
-                    raise ValueError(
-                        "Default insecure database password 'recovery_api_password' is forbidden in production. "
-                        "Configure a secure password in DATABASE_URL."
-                    )
+            if self.DATABASE_URL.startswith("sqlite"):
+                raise ValueError(
+                    "SQLite DATABASE_URL is forbidden in production. "
+                    "Configure a PostgreSQL connection string using the 'recovery_api' role."
+                )
+
+            db_url_lower = self.DATABASE_URL.lower()
+            if "postgres:postgres@" in db_url_lower or "://postgres@" in db_url_lower:
+                raise ValueError(
+                    "Connecting as superuser 'postgres' in production is forbidden. "
+                    "Use the restricted 'recovery_api' application role."
+                )
+            if "recovery_api_password" in db_url_lower:
+                raise ValueError(
+                    "Default insecure database password 'recovery_api_password' is forbidden in production. "
+                    "Configure a secure password in DATABASE_URL."
+                )
         return self
 
 

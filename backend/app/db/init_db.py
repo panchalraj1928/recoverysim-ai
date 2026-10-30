@@ -14,7 +14,12 @@ def init_db(db: Session | None = None) -> None:
     """
     Initializes database extensions (pgvector), verifies schema,
     and bootstraps default development workspace and admin user if needed.
+    Strictly disabled in production so runtime workers never run DDL or seed dev credentials.
     """
+    if settings.ENVIRONMENT not in ("development", "testing"):
+        logger.info("Skipping init_db in non-development environment.")
+        return
+
     # 1. Enable pgvector extension if connected to PostgreSQL
     if engine.dialect.name == "postgresql":
         try:
@@ -38,7 +43,9 @@ def init_db(db: Session | None = None) -> None:
 
 
 def seed_initial_data(db: Session) -> None:
-    """Seeds a default workspace and admin account if none exist."""
+    """Seeds a default workspace and admin account if none exist (development/testing only)."""
+    if settings.ENVIRONMENT not in ("development", "testing"):
+        return
     existing_ws = db.query(Workspace).filter(Workspace.slug == "default").first()
     if not existing_ws:
         ws = Workspace(

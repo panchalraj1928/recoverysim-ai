@@ -22,13 +22,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # 2. Setup tracing
     TracingService.setup_tracing()
 
-    # 3. Initialize database tables & seed initial development records
-    try:
-        with SessionLocal() as db:
-            init_db(db)
-        logger.info("Database initialized successfully.")
-    except Exception as exc:
-        logger.warning(f"Database initialization warning (will retry on incoming requests): {exc}")
+    # 3. Initialize database tables & seed initial development records (strictly non-production)
+    if settings.ENVIRONMENT in ("development", "testing"):
+        try:
+            with SessionLocal() as db:
+                init_db(db)
+            logger.info("Database initialized successfully.")
+        except Exception as exc:
+            logger.warning(
+                f"Database initialization warning (will retry on incoming requests): {exc}"
+            )
+    else:
+        logger.info("Skipping runtime schema creation and development seeding in production.")
 
     # 4. Initialize Redis cache connection
     try:

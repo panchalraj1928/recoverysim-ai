@@ -107,6 +107,22 @@ export async function signUpWithEmail(
     });
 
     if (error) {
+      const lower = error.message.toLowerCase();
+      const status = (error as { status?: number }).status;
+      if (
+        status === 429 ||
+        lower.includes("rate limit") ||
+        lower.includes("too many requests") ||
+        lower.includes("only request this after")
+      ) {
+        return {
+          user: data?.user ?? null,
+          session: data?.session ?? null,
+          error: new Error(
+            "Supabase email confirmation rate limit reached (~2–4 emails/hour on default SMTP). Please sign in with an already-verified account, wait a few minutes, or switch to Local Backend JWT for immediate testing."
+          ),
+        };
+      }
       return {
         user: data?.user ?? null,
         session: data?.session ?? null,
@@ -267,7 +283,7 @@ export async function signOut(): Promise<{ error: Error | null }> {
   clearLocalSession();
   try {
     const supabase = getSupabaseBrowserClient();
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut({ scope: "local" });
     return {
       error: error ? new Error(error.message) : null,
     };

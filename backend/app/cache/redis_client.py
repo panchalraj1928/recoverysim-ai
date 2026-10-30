@@ -17,6 +17,8 @@ class RedisClient:
                     settings.REDIS_URL,
                     decode_responses=True,
                     socket_connect_timeout=2.0,
+                    socket_timeout=2.0,
+                    health_check_interval=30,
                 )
                 client.ping()
                 cls._instance = client
