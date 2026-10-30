@@ -1,0 +1,73 @@
+# ==============================================================================
+# RecoverySim AI — Render Blueprint (Backend FastAPI Web Service)
+# ==============================================================================
+# Architecture:
+# - Frontend (Next.js App Router) -> Deployed on Vercel
+# - Backend (FastAPI ASGI)        -> Deployed on Render (this Blueprint)
+# - Database & Auth               -> Existing Supabase PostgreSQL + pgvector + RLS
+# - CI/CD                         -> GitHub Actions gates production deployments
+# ==============================================================================
+
+services:
+  - type: web
+    name: recoverysim-backend
+    runtime: python
+    plan: starter
+    region: singapore
+    branch: main
+    rootDir: backend
+    autoDeploy: false
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENVIRONMENT
+        value: "production"
+      - key: DEBUG
+        value: "false"
+      - key: AUTH_PROVIDER
+        value: "supabase"
+      - key: ALLOW_AUTO_ACCOUNT_LINKING
+        value: "false"
+      - key: LOG_LEVEL
+        value: "INFO"
+      - key: LOG_FORMAT
+        value: "json"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_POOL_TIMEOUT
+        value: "30"
+      - key: DB_POOL_RECYCLE
+        value: "1800"
+      - key: LLM_PROVIDER
+        value: "gemini"
+      - key: LLM_MODEL
+        value: "gemini-3.6-flash"
+      - key: EMBEDDING_PROVIDER
+        value: "gemini"
+      - key: EMBEDDING_MODEL
+        value: "gemini-embedding-001"
+      - key: EMBEDDING_DIMENSIONS
+        value: "1536"
+      - key: SIMULATION_ENABLED
+        value: "false"
+      - key: ALLOW_EXTERNAL_MUTATIONS
+        value: "false"
+      # --- Required secrets / environment-specific values (enter in Render Dashboard; never commit) ---
+      # Optional extras (add manually in the dashboard if needed): SUPABASE_ANON_KEY, SUPABASE_JWT_SECRET,
+      # CORS_ORIGIN_REGEX, REDIS_URL. See backend/RENDER_ENV_SETUP.md.
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+

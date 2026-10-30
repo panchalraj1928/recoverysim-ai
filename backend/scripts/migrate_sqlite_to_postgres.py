@@ -86,9 +86,9 @@ def transfer_data(
                         "inserted": 0,
                     }
                     continue
-                count = src_session.execute(
-                    text(f"SELECT COUNT(*) FROM {table_name}")
-                ).scalar() or 0
+                count = (
+                    src_session.execute(text(f"SELECT COUNT(*) FROM {table_name}")).scalar() or 0
+                )
                 summary[table_name] = {
                     "source_count": int(count),
                     "already_present": 0,
@@ -110,16 +110,12 @@ def transfer_data(
                     }
                     continue
 
-                sqlite_cols = {
-                    col["name"] for col in sqlite_inspector.get_columns(table_name)
-                }
+                sqlite_cols = {col["name"] for col in sqlite_inspector.get_columns(table_name)}
                 model_cols = [col.name for col in model_cls.__table__.columns]
                 common_cols = [c for c in model_cols if c in sqlite_cols]
 
                 raw_rows = (
-                    src_session.execute(
-                        text(f"SELECT {', '.join(common_cols)} FROM {table_name}")
-                    )
+                    src_session.execute(text(f"SELECT {', '.join(common_cols)} FROM {table_name}"))
                     .mappings()
                     .all()
                 )
@@ -248,7 +244,9 @@ def main() -> None:
     print("=" * 72)
 
     if args.execute and not pg_url:
-        print("[-] ERROR: --execute requires a valid PostgreSQL URL via --postgres-url or MIGRATION_DATABASE_URL.")
+        print(
+            "[-] ERROR: --execute requires a valid PostgreSQL URL via --postgres-url or MIGRATION_DATABASE_URL."
+        )
         sys.exit(1)
 
     summary = transfer_data(
@@ -257,7 +255,9 @@ def main() -> None:
         execute=args.execute,
     )
 
-    print(f"{'Table':<20} | {'Source (SQLite)':<16} | {'Existing (PG)':<14} | {'To Insert':<10} | {'Inserted':<10}")
+    print(
+        f"{'Table':<20} | {'Source (SQLite)':<16} | {'Existing (PG)':<14} | {'To Insert':<10} | {'Inserted':<10}"
+    )
     print("-" * 72)
     for table_name, stats in summary.items():
         print(
@@ -269,4 +269,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

@@ -441,7 +441,10 @@ class GeminiChatModelAdapter(SimpleChatModel):
                         "Google Gemini API quota exceeded. Please check quota allowances in Google AI Studio / Google Cloud Console.",
                         code="LLM_QUOTA_EXHAUSTED",
                         status_code=502,
-                        details={"provider": "gemini", "error_status": err_status or "RESOURCE_EXHAUSTED"},
+                        details={
+                            "provider": "gemini",
+                            "error_status": err_status or "RESOURCE_EXHAUSTED",
+                        },
                     )
 
                 retry_after_str = response.headers.get("retry-after")

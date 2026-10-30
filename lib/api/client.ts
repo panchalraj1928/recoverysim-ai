@@ -1,4 +1,7 @@
 import { getAccessToken } from "../supabase/auth";
+import { resolveApiBaseUrl } from "../supabase/config";
+
+export { resolveApiBaseUrl };
 
 export class ApiError extends Error {
   constructor(
@@ -12,16 +15,14 @@ export class ApiError extends Error {
 }
 
 /**
- * Unified API Client for communicating with the RecoverySim AI FastAPI backend.
+ * Unified API Client for communicating with the RecoverySim AI FastAPI backend on Render.
  * Automatically injects verified Supabase JWT bearer tokens into requests.
  */
 class ApiClient {
   private baseUrl: string;
 
   constructor() {
-    this.baseUrl = (
-      process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1"
-    ).replace(/\/$/, "");
+    this.baseUrl = resolveApiBaseUrl();
   }
 
   private async request<T>(

@@ -245,17 +245,13 @@ def is_supabase_email_verified(
         return False
 
     except httpx.TimeoutException:
-        logger.warning(
-            "Timeout while contacting Supabase GoTrue endpoint for email verification."
-        )
+        logger.warning("Timeout while contacting Supabase GoTrue endpoint for email verification.")
         return False
     except httpx.RequestError as exc:
         logger.warning("Network request error while contacting Supabase GoTrue: %s", exc)
         return False
     except Exception as exc:
-        logger.warning(
-            "Unexpected error during GoTrue email confirmation verification: %s", exc
-        )
+        logger.warning("Unexpected error during GoTrue email confirmation verification: %s", exc)
         return False
 
 

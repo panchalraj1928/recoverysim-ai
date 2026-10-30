@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from app.cache.redis_client import RedisClient
 from app.core.config import settings
 from app.core.logging import logger, setup_logging
+from app.core.production_check import validate_production_environment
 from app.db.init_db import init_db
 from app.db.session import SessionLocal, engine
 from app.llm.adapters import close_all_persistent_clients
@@ -18,6 +19,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # 1. Setup structured logging
     setup_logging()
     logger.info(f"Starting {settings.PROJECT_NAME} in '{settings.ENVIRONMENT}' environment...")
+
+    # 1b. Fail fast on unsafe/incomplete production configuration (variable names only, no values)
+    if settings.ENVIRONMENT == "production":
+        report = validate_production_environment(settings)
+        for message in report.warnings:
+            logger.warning(f"Production config warning: {message}")
+        if not report.ok:
+            for message in report.errors:
+                logger.error(f"Production config error: {message}")
+            raise RuntimeError(
+                f"Invalid production configuration ({len(report.errors)} error(s)); "
+                "see preceding log lines. See backend/RENDER_ENV_SETUP.md."
+            )
 
     # 2. Setup tracing
     TracingService.setup_tracing()

@@ -52,9 +52,7 @@ class KnowledgeService:
 
         return response
 
-    def list_query_history(
-        self, workspace_id: str, limit: int = 20
-    ) -> list[KnowledgeHistoryItem]:
+    def list_query_history(self, workspace_id: str, limit: int = 20) -> list[KnowledgeHistoryItem]:
         records = (
             self.db.query(Evaluation)
             .filter(

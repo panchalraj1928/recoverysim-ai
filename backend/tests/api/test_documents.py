@@ -231,7 +231,9 @@ def test_document_upload_rate_limiting_enforced(
 
     def make_upload(title: str):
         files = {"file": ("rate.md", io.BytesIO(b"# Rate limit test"), "text/markdown")}
-        return client.post("/api/v1/documents/upload", files=files, data={"title": title}, headers=headers)
+        return client.post(
+            "/api/v1/documents/upload", files=files, data={"title": title}, headers=headers
+        )
 
     # First upload - OK
     r1 = make_upload(f"Doc 1 {uuid.uuid4().hex[:6]}")
@@ -308,7 +310,9 @@ def test_document_reindex_preserves_original_chunk_text_and_audits(
         "1. Verify replication lag on replica-01 using pg_stat_replication.\n"
         "2. Promote replica-01 with pg_ctl promote and update PgBouncer routing."
     )
-    files = {"file": ("failover_guide.md", io.BytesIO(original_body.encode("utf-8")), "text/markdown")}
+    files = {
+        "file": ("failover_guide.md", io.BytesIO(original_body.encode("utf-8")), "text/markdown")
+    }
     upload_resp = client.post(
         "/api/v1/documents/upload",
         files=files,

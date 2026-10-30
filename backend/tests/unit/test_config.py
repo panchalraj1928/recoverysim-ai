@@ -298,7 +298,9 @@ def test_database_url_driver_normalization():
         "postgresql+psycopg://recovery_api:pass@db.wopmempdlkevhvlyjrsx.supabase.co:5432/postgres"
     )
 
-    assert normalize_database_url("sqlite:///./recoverysim_dev.db") == "sqlite:///./recoverysim_dev.db"
+    assert (
+        normalize_database_url("sqlite:///./recoverysim_dev.db") == "sqlite:///./recoverysim_dev.db"
+    )
 
 
 def test_production_rejects_sqlite_db_url():
@@ -338,20 +340,20 @@ def test_production_startup_never_runs_schema_creation_or_admin_seeding(monkeypa
     mock_session.add.assert_not_called()
 
 
-def test_serverless_and_transaction_pooler_engine_configuration():
+def test_render_and_supabase_pooler_engine_configuration():
     from sqlalchemy.pool import NullPool, QueuePool
 
     from app.db.session import build_engine
 
-    # 1. Supavisor transaction pooler (:6543 / pooler.supabase.com) uses NullPool
+    # 1. Long-running Render service connected to Supavisor transaction pooler (:6543) uses QueuePool
     pooler_engine = build_engine(
         "postgresql+psycopg://recovery_api:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres",
         is_serverless=False,
     )
-    assert isinstance(pooler_engine.pool, NullPool)
+    assert isinstance(pooler_engine.pool, QueuePool)
     pooler_engine.dispose()
 
-    # 2. Vercel serverless runtime on direct port 5432 also uses NullPool
+    # 2. Ephemeral serverless runtime uses NullPool
     serverless_engine = build_engine(
         "postgresql+psycopg://recovery_api:pass@db.example.com:5432/recoverysim",
         is_serverless=True,
@@ -368,71 +370,60 @@ def test_serverless_and_transaction_pooler_engine_configuration():
     dedicated_engine.dispose()
 
 
-def test_vercel_api_entrypoint_exports_fastapi_app():
-    import importlib.util
-    from pathlib import Path
-
-    from fastapi import FastAPI
-
-    entrypoint_path = Path(__file__).resolve().parents[3] / "api" / "index.py"
-    assert entrypoint_path.exists(), "Root api/index.py Vercel entrypoint must exist"
-
-    spec = importlib.util.spec_from_file_location("vercel_api_index", entrypoint_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-
-    assert hasattr(module, "app")
-    assert isinstance(module.app, FastAPI)
-
-
-def test_vercel_multi_service_configuration():
+def test_vercel_frontend_and_render_backend_deployment_configuration():
     import json
+    import subprocess
+    import sys
     from pathlib import Path
 
     repo_root = Path(__file__).resolve().parents[3]
     vercel_json_path = repo_root / "vercel.json"
+    render_yaml_path = repo_root / "render.yaml"
+    validator_script = repo_root / "scripts" / "validate_deployment_config.py"
+
     assert vercel_json_path.exists(), "Root vercel.json must exist"
+    assert render_yaml_path.exists(), "Root render.yaml must exist"
+    assert validator_script.exists(), "scripts/validate_deployment_config.py must exist"
+    assert not (repo_root / "api" / "index.py").exists(), "Backend must not be deployed on Vercel"
+    assert not (repo_root / "requirements.txt").exists(), "Root requirements.txt must not exist"
 
-    config = json.loads(vercel_json_path.read_text(encoding="utf-8"))
-    assert "services" in config, "vercel.json must define 'services'"
+    vercel_cfg = json.loads(vercel_json_path.read_text(encoding="utf-8"))
+    assert vercel_cfg.get("framework") == "nextjs"
+    assert "services" not in vercel_cfg
+    assert vercel_cfg.get("git", {}).get("deploymentEnabled", {}).get("main") is False
 
-    services = config["services"]
-    assert "app" in services, "Frontend service 'app' must be configured"
-    assert "backend" in services, "Backend service 'backend' must be configured"
+    render_text = render_yaml_path.read_text(encoding="utf-8")
+    assert "rootDir: backend" in render_text
+    assert "startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT" in render_text
+    assert "healthCheckPath: /api/v1/health" in render_text
+    assert "autoDeploy: false" in render_text
 
-    # Validate service roots and entrypoints exist on disk
-    app_service = services["app"]
-    assert app_service["root"] == "."
-    assert app_service["framework"] == "nextjs"
-    assert (repo_root / app_service["root"] / "package.json").exists()
-    assert (repo_root / app_service["root"] / "next.config.ts").exists()
-
-    backend_service = services["backend"]
-    assert backend_service["root"] == "backend"
-    assert backend_service["framework"] == "fastapi"
-    assert backend_service["entrypoint"] == "app/main.py"
-    assert (repo_root / backend_service["root"] / backend_service["entrypoint"]).exists()
-
-    # Validate public routing rewrites (/api/* -> backend, /* -> app)
-    rewrites = config.get("rewrites", [])
-    assert len(rewrites) >= 2
-    assert rewrites[0] == {
-        "source": "/api/(.*)",
-        "destination": {"service": "backend"},
-    }
-    assert rewrites[-1] == {
-        "source": "/(.*)",
-        "destination": {"service": "app"},
-    }
+    res = subprocess.run(
+        [sys.executable, str(validator_script)],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Deployment validator failed: {res.stderr}"
 
 
 def test_cors_origins_env_var_plain_and_json_formats(monkeypatch):
-    monkeypatch.setenv("CORS_ORIGINS", "https://recoverysim-ai.vercel.app")
+    monkeypatch.setenv("CORS_ORIGINS", "https://recoverysim-ai.vercel.app/")
     s_plain = Settings(_env_file=None)
     assert s_plain.CORS_ORIGINS == ["https://recoverysim-ai.vercel.app"]
+    assert s_plain.is_cors_origin_allowed("https://recoverysim-ai.vercel.app") is True
+    assert s_plain.is_cors_origin_allowed("https://evil.example.com") is False
 
-    monkeypatch.setenv("CORS_ORIGINS", '["https://recoverysim-ai.vercel.app"]')
+    monkeypatch.setenv(
+        "CORS_ORIGIN_REGEX",
+        r"^https://recoverysim-ai(-[a-z0-9-]+)?\.vercel\.app$",
+    )
+    s_regex = Settings(_env_file=None)
+    assert s_regex.is_cors_origin_allowed("https://recoverysim-ai-git-pr-12.vercel.app") is True
+    assert s_regex.is_cors_origin_allowed("https://other-project.vercel.app") is False
+
+    monkeypatch.setenv("CORS_ORIGINS", '["https://recoverysim-ai.vercel.app/"]')
     s_json = Settings(_env_file=None)
     assert s_json.CORS_ORIGINS == ["https://recoverysim-ai.vercel.app"]
 
@@ -461,4 +452,3 @@ def test_supabase_pooler_url_normalization_and_qualification():
         qualified
         == "postgresql+psycopg://recovery_api.wopmempdlkevhvlyjrsx:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require"
     )
-

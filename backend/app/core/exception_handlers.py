@@ -13,7 +13,7 @@ def _apply_cors_headers(request: Request, response: JSONResponse) -> JSONRespons
     are caught outside normal ASGI middleware flows (e.g. ServerErrorMiddleware).
     """
     origin = request.headers.get("origin")
-    if origin and (origin in settings.CORS_ORIGINS or "*" in settings.CORS_ORIGINS):
+    if origin and settings.is_cors_origin_allowed(origin):
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"
         response.headers["Access-Control-Allow-Methods"] = "*"

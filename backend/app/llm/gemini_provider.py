@@ -110,7 +110,10 @@ class GeminiProvider(BaseLLMProvider):
                     "Google Gemini API quota exceeded. Please check quota allowances in Google AI Studio / Google Cloud Console.",
                     code="LLM_QUOTA_EXHAUSTED",
                     status_code=502,
-                    details={"provider": "gemini", "error_status": err_status or "RESOURCE_EXHAUSTED"},
+                    details={
+                        "provider": "gemini",
+                        "error_status": err_status or "RESOURCE_EXHAUSTED",
+                    },
                 )
 
             retry_after_str = response.headers.get("retry-after")
@@ -175,13 +178,13 @@ class GeminiProvider(BaseLLMProvider):
         **kwargs: Any,
     ) -> str:
         self._ensure_api_key()
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        )
 
         contents = []
         if system_prompt:
-            contents.append(
-                {"role": "user", "parts": [{"text": f"Instructions: {system_prompt}"}]}
-            )
+            contents.append({"role": "user", "parts": [{"text": f"Instructions: {system_prompt}"}]})
         messages_prompt = contents + [{"role": "user", "parts": [{"text": prompt}]}]
 
         payload = {
@@ -249,9 +252,7 @@ class GeminiProvider(BaseLLMProvider):
 
         try:
             with httpx.Client(timeout=30.0) as client:
-                response = client.post(
-                    url, headers=self._headers(), json={"requests": requests}
-                )
+                response = client.post(url, headers=self._headers(), json={"requests": requests})
         except httpx.TimeoutException:
             raise RecoverySimException(
                 "Gemini embeddings request timed out.",

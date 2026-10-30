@@ -1,0 +1,16 @@
+# Prevent backend source, infrastructure definitions, and local artifacts from being uploaded to Vercel
+backend/
+infrastructure/
+scripts/
+compose.yaml
+compose.dev.yaml
+compose.test.yaml
+Jenkinsfile
+render.yaml
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+!.env.example
+

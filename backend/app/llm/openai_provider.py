@@ -76,7 +76,11 @@ class OpenAIProvider(BaseLLMProvider):
             except Exception:
                 err_code, err_type, err_msg = None, None, ""
 
-            if err_code == "credit_balance_exhausted" or err_type == "insufficient_quota" or "credits remaining" in err_msg.lower():
+            if (
+                err_code == "credit_balance_exhausted"
+                or err_type == "insufficient_quota"
+                or "credits remaining" in err_msg.lower()
+            ):
                 raise RecoverySimException(
                     "OpenAI credit balance exhausted: insufficient quota remaining. Please add credits at platform.openai.com/settings/organization/billing.",
                     code="LLM_QUOTA_EXHAUSTED",
@@ -85,7 +89,9 @@ class OpenAIProvider(BaseLLMProvider):
                 )
 
             retry_after_str = response.headers.get("retry-after")
-            retry_after = int(retry_after_str) if retry_after_str and retry_after_str.isdigit() else 60
+            retry_after = (
+                int(retry_after_str) if retry_after_str and retry_after_str.isdigit() else 60
+            )
             raise RecoverySimException(
                 "OpenAI rate limit exceeded (429). Please wait a moment before retrying.",
                 code="LLM_RATE_LIMIT",
@@ -149,7 +155,11 @@ class OpenAIProvider(BaseLLMProvider):
             except Exception:
                 err_code, err_type, err_msg = None, None, ""
 
-            if err_code == "credit_balance_exhausted" or err_type == "insufficient_quota" or "credits remaining" in err_msg.lower():
+            if (
+                err_code == "credit_balance_exhausted"
+                or err_type == "insufficient_quota"
+                or "credits remaining" in err_msg.lower()
+            ):
                 raise RecoverySimException(
                     "OpenAI credit balance exhausted: insufficient quota remaining. Please add credits at platform.openai.com/settings/organization/billing.",
                     code="LLM_QUOTA_EXHAUSTED",
@@ -158,7 +168,9 @@ class OpenAIProvider(BaseLLMProvider):
                 )
 
             retry_after_str = response.headers.get("retry-after")
-            retry_after = int(retry_after_str) if retry_after_str and retry_after_str.isdigit() else 60
+            retry_after = (
+                int(retry_after_str) if retry_after_str and retry_after_str.isdigit() else 60
+            )
             raise RecoverySimException(
                 "OpenAI rate limit exceeded (429). Please wait a moment before retrying.",
                 code="LLM_RATE_LIMIT",

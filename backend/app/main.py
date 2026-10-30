@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
 from app.api.router import api_router  # noqa: E402
+from app.api.v1.endpoints.health import get_health  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.core.exception_handlers import (  # noqa: E402
     recoverysim_exception_handler,
@@ -20,15 +21,19 @@ from app.core.exceptions import RecoverySimException  # noqa: E402
 from app.core.middleware import RequestCorrelationMiddleware  # noqa: E402
 from app.lifespan import lifespan  # noqa: E402
 from app.monitoring.metrics import get_latest_metrics  # noqa: E402
+from app.schemas.common import HealthResponse  # noqa: E402
+
+_IS_PRODUCTION = settings.ENVIRONMENT == "production"
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version="0.1.0",
     description="AI-assisted disaster recovery, reliability testing, incident analysis, and recovery verification platform backend.",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    # Interactive docs and the OpenAPI schema are not served publicly in production.
+    docs_url=None if _IS_PRODUCTION else "/docs",
+    redoc_url=None if _IS_PRODUCTION else "/redoc",
+    openapi_url=None if _IS_PRODUCTION else "/openapi.json",
 )
 
 # 1. Custom Exceptions & Standardization Handlers
@@ -41,13 +46,19 @@ app.add_middleware(RequestCorrelationMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
+    allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# 3. Prometheus Metrics Endpoint
+# 3. Root Health Probe & Prometheus Metrics Endpoint
+@app.get("/health", response_model=HealthResponse, tags=["Health"], include_in_schema=False)
+def root_health_endpoint() -> HealthResponse:
+    return get_health()
+
+
 @app.get("/metrics", tags=["Monitoring"], include_in_schema=False)
 @app.get("/api/metrics", tags=["Monitoring"], include_in_schema=False)
 def metrics_endpoint() -> Response:
@@ -63,7 +74,7 @@ def root():
         "name": settings.PROJECT_NAME,
         "version": "0.1.0",
         "environment": settings.ENVIRONMENT,
-        "docs_url": "/docs",
+        "docs_url": None if _IS_PRODUCTION else "/docs",
         "health_check": f"{settings.API_V1_STR}/health",
     }
 

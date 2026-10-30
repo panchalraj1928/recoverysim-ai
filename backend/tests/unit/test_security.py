@@ -43,8 +43,7 @@ def test_external_auth_disabled_password_cannot_match():
     """Unusable password hashes used for external auth cannot be matched by any credential."""
     assert verify_password("SuperSecretPass123!", EXTERNAL_AUTH_DISABLED_PASSWORD) is False
     assert (
-        verify_password(EXTERNAL_AUTH_DISABLED_PASSWORD, EXTERNAL_AUTH_DISABLED_PASSWORD)
-        is False
+        verify_password(EXTERNAL_AUTH_DISABLED_PASSWORD, EXTERNAL_AUTH_DISABLED_PASSWORD) is False
     )
     assert verify_password("", EXTERNAL_AUTH_DISABLED_PASSWORD) is False
     assert verify_password(None, EXTERNAL_AUTH_DISABLED_PASSWORD) is False  # type: ignore[arg-type]

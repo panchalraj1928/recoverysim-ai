@@ -30,7 +30,9 @@ def test_synthetic_runbook_rag_end_to_end(client: TestClient, auth_headers: dict
     source citations, and ungrounded rejection for unrelated queries.
     """
     doc_title = f"RecoverySim Operational Runbook {uuid.uuid4().hex[:6]}"
-    files = {"file": ("synthetic_runbook.md", io.BytesIO(SYNTHETIC_RUNBOOK_CONTENT), "text/markdown")}
+    files = {
+        "file": ("synthetic_runbook.md", io.BytesIO(SYNTHETIC_RUNBOOK_CONTENT), "text/markdown")
+    }
     data = {"title": doc_title}
 
     # 1. Upload & Index Document
@@ -73,7 +75,9 @@ def test_synthetic_runbook_rag_end_to_end(client: TestClient, auth_headers: dict
         q1_data = q1_resp.json()
         assert len(q1_data["citations"]) > 0
         assert any(c["document_id"] == doc_id for c in q1_data["citations"])
-        assert any("4 hours" in c["snippet"] or "30 minutes" in c["snippet"] for c in q1_data["citations"])
+        assert any(
+            "4 hours" in c["snippet"] or "30 minutes" in c["snippet"] for c in q1_data["citations"]
+        )
         assert q1_data["grounded"] is True
 
         # 3. Query Backup Schedule & Retention
@@ -91,7 +95,10 @@ def test_synthetic_runbook_rag_end_to_end(client: TestClient, auth_headers: dict
         # 4. Query Escalation Timelines
         q3_resp = client.post(
             "/api/v1/knowledge/query",
-            json={"query": "What is the incident commander designation time for SEV-1?", "top_k": 3},
+            json={
+                "query": "What is the incident commander designation time for SEV-1?",
+                "top_k": 3,
+            },
             headers=auth_headers,
         )
         assert q3_resp.status_code == 200

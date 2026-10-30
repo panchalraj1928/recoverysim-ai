@@ -80,10 +80,22 @@ junit*.xml
 *.sqlite3-shm
 
 # --- Environment and Secrets ---
+# Real credentials live only in git-ignored env files and in the Vercel / Render dashboards.
 .env
+.env.local
+.env.production
+.env.production.local
+.env.development.local
+.env.test.local
+backend/.env
+backend/.env.local
+backend/.env.production
+backend/.env.backup
 .env.*
 **/.env
 **/.env.*
+**/.env.backup
+# Only the placeholder templates are tracked:
 !.env.example
 !backend/.env.example
 !**/.env.example

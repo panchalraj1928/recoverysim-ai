@@ -1,5 +1,6 @@
 import { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "./client";
+import { resolveApiBaseUrl } from "./config";
 
 export interface AuthResponse {
   user: User | null;
@@ -191,7 +192,7 @@ export function clearLocalSession(): void {
  * Tab-scoped session is stored in sessionStorage for local demo isolation.
  */
 export async function signInLocal(email: string, password: string): Promise<AuthResponse> {
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
+  const baseUrl = resolveApiBaseUrl();
   try {
     const res = await fetch(`${baseUrl}/auth/login`, {
       method: "POST",
@@ -235,7 +236,7 @@ export async function signUpLocal(
   fullName?: string,
   workspaceName?: string
 ): Promise<AuthResponse> {
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
+  const baseUrl = resolveApiBaseUrl();
   try {
     const res = await fetch(`${baseUrl}/auth/register`, {
       method: "POST",

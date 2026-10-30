@@ -49,11 +49,14 @@ def build_engine(
     is_serverless: bool | None = None,
 ) -> Engine:
     """
-    Constructs a SQLAlchemy Engine with serverless-safe connection pooling.
+    Constructs a SQLAlchemy Engine optimized for persistent ASGI services (Render/Docker)
+    as well as Supavisor/PgBouncer transaction poolers:
     - SQLite uses NullPool with check_same_thread=False.
-    - PostgreSQL over Vercel Serverless or Supavisor/PgBouncer transaction poolers (:6543 / pooler.supabase.com)
-      uses NullPool with prepare_threshold=None to prevent connection exhaustion and prepared statement collisions.
-    - Dedicated PostgreSQL servers (:5432 in Docker/VMs) use bounded QueuePool.
+    - Long-running services (Render Web Service, Docker) use bounded QueuePool with
+      pool_pre_ping=True and pool_recycle.
+    - Supavisor/PgBouncer transaction poolers (:6543 / pooler.supabase.com) disable
+      server-side prepared statements (prepare_threshold=None) and enforce sslmode=require.
+    - Ephemeral serverless runtimes or DB_POOL_SIZE <= 0 use NullPool.
     """
     raw_url = _qualify_supabase_pooler_url(database_url or settings.DATABASE_URL)
     connect_args: dict[str, Any] = {}
@@ -84,7 +87,7 @@ def build_engine(
     ) and "sslmode=" not in db_url_lower:
         connect_args["sslmode"] = "require"
 
-    if serverless_runtime or uses_transaction_pooler or settings.DB_POOL_SIZE <= 0:
+    if serverless_runtime or settings.DB_POOL_SIZE <= 0:
         return create_engine(
             raw_url,
             connect_args=connect_args,
@@ -99,7 +102,7 @@ def build_engine(
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
         pool_timeout=settings.DB_POOL_TIMEOUT,
-        pool_recycle=settings.DB_RECYCLE if hasattr(settings, "DB_RECYCLE") else settings.DB_POOL_RECYCLE,
+        pool_recycle=settings.DB_POOL_RECYCLE,
         pool_pre_ping=True,
         echo=settings.DB_ECHO,
     )
@@ -124,10 +127,6 @@ def set_rls_transaction_context(session: Session, transaction: Any, connection: 
     """
     if connection.dialect.name != "postgresql":
         return
-
-    engine_url_str = str(connection.engine.url).lower()
-    if "://postgres." in engine_url_str and "pooler.supabase.com" in engine_url_str:
-        connection.execute(text("SET LOCAL ROLE recovery_api"))
 
     user_id = session.info.get("current_user_id")
     if user_id:

@@ -1,4 +1,6 @@
+import fnmatch
 import json
+import re
 from typing import Annotated
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -73,6 +75,7 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
+    CORS_ORIGIN_REGEX: str = ""
 
     # Supabase Integration & Authentication
     AUTH_PROVIDER: str = "auto"  # "supabase" (strict), "migration", "auto", "local"
@@ -96,13 +99,36 @@ class Settings(BaseSettings):
                 try:
                     parsed = json.loads(trimmed)
                     if isinstance(parsed, list):
-                        return [str(i).strip() for i in parsed if str(i).strip()]
+                        return [
+                            str(i).strip().rstrip("/") for i in parsed if str(i).strip().rstrip("/")
+                        ]
                 except Exception:
                     pass
-            return [i.strip() for i in trimmed.split(",") if i.strip()]
+            return [i.strip().rstrip("/") for i in trimmed.split(",") if i.strip().rstrip("/")]
         elif isinstance(v, list):
-            return v
+            return [str(i).strip().rstrip("/") for i in v if str(i).strip().rstrip("/")]
         return ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    def is_cors_origin_allowed(self, origin: str | None) -> bool:
+        """
+        Checks whether an incoming HTTP Origin header is permitted by CORS_ORIGINS
+        (exact match or wildcard pattern) or CORS_ORIGIN_REGEX.
+        """
+        if not origin:
+            return False
+        normalized = origin.strip().rstrip("/")
+        if normalized in self.CORS_ORIGINS or "*" in self.CORS_ORIGINS:
+            return True
+        for pattern in self.CORS_ORIGINS:
+            if "*" in pattern and fnmatch.fnmatch(normalized, pattern):
+                return True
+        if self.CORS_ORIGIN_REGEX:
+            try:
+                if re.match(self.CORS_ORIGIN_REGEX, normalized):
+                    return True
+            except re.error:
+                pass
+        return False
 
     # Database Configuration (Supabase PostgreSQL / SQLite fallback for tests)
     DATABASE_URL: str = (
@@ -185,7 +211,14 @@ class Settings(BaseSettings):
                 )
 
             db_url_lower = self.DATABASE_URL.lower()
-            if "postgres:postgres@" in db_url_lower or "://postgres@" in db_url_lower:
+            db_username = (urlsplit(self.DATABASE_URL).username or "").lower()
+            # Supavisor pooler usernames take the form '<role>.<project_ref>', so a 'postgres.<ref>'
+            # login is still the superuser (BYPASSRLS) and must be rejected as well.
+            if (
+                db_username == "postgres"
+                or db_username.startswith("postgres.")
+                or "postgres:postgres@" in db_url_lower
+            ):
                 raise ValueError(
                     "Connecting as superuser 'postgres' in production is forbidden. "
                     "Use the restricted 'recovery_api' application role."

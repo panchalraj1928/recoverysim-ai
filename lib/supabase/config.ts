@@ -39,3 +39,43 @@ export function isSupabaseConfigured(): boolean {
       !supabaseAnonKey.includes("placeholder")
   );
 }
+
+const DEFAULT_LOCAL_API_URL = "http://localhost:8000/api/v1";
+
+/**
+ * Resolves and normalizes NEXT_PUBLIC_API_URL for the dedicated FastAPI backend (Render in production,
+ * localhost:8000 in development). Rejects invalid relative '/api/v1' paths when the backend is hosted
+ * separately and ensures '/api/v1' is appended when an origin-only URL is provided.
+ */
+export function resolveApiBaseUrl(rawUrl?: string): string {
+  const configured = (rawUrl ?? process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/+$/, "");
+
+  if (!configured) {
+    return DEFAULT_LOCAL_API_URL;
+  }
+
+  if (configured.startsWith("/")) {
+    if (typeof window !== "undefined") {
+      console.error(
+        "[RecoverySim API Config] Relative NEXT_PUBLIC_API_URL ('%s') is unsupported because the FastAPI backend is hosted separately on Render. Configure NEXT_PUBLIC_API_URL=https://<your-render-service>.onrender.com/api/v1 in Vercel.",
+        configured
+      );
+    }
+    return DEFAULT_LOCAL_API_URL;
+  }
+
+  try {
+    const parsed = new URL(configured);
+    const pathname = parsed.pathname.replace(/\/+$/, "");
+    if (!pathname || pathname === "") {
+      parsed.pathname = "/api/v1";
+    } else if (pathname === "/api") {
+      parsed.pathname = "/api/v1";
+    } else {
+      parsed.pathname = pathname;
+    }
+    return parsed.toString().replace(/\/+$/, "");
+  } catch {
+    return configured.endsWith("/api/v1") ? configured : `${configured}/api/v1`;
+  }
+}
