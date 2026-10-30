@@ -1,19 +1,51 @@
+import json
+from typing import Annotated
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 from pydantic import field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_UNSUPPORTED_PSYCOPG_QUERY_PARAMS = {
+    "pgbouncer",
+    "supa",
+    "schema",
+    "connection_limit",
+    "pool_timeout",
+}
 
 
 def normalize_database_url(url: str) -> str:
     """
     Normalizes postgres:// or postgresql:// connection strings to postgresql+psycopg://
-    so SQLAlchemy uses psycopg v3 instead of searching for legacy psycopg2.
+    so SQLAlchemy uses psycopg v3 instead of searching for legacy psycopg2, and strips
+    non-libpq URI query parameters (e.g. pgbouncer=true, supa=...) that cause psycopg v3
+    to raise ProgrammingError.
     """
     if not isinstance(url, str):
         return url
     trimmed = url.strip()
     if trimmed.startswith("postgres://"):
-        return "postgresql+psycopg://" + trimmed[len("postgres://") :]
-    if trimmed.startswith("postgresql://"):
-        return "postgresql+psycopg://" + trimmed[len("postgresql://") :]
+        trimmed = "postgresql+psycopg://" + trimmed[len("postgres://") :]
+    elif trimmed.startswith("postgresql://"):
+        trimmed = "postgresql+psycopg://" + trimmed[len("postgresql://") :]
+
+    if trimmed.startswith("postgresql") and "?" in trimmed:
+        parts = urlsplit(trimmed)
+        if parts.query:
+            filtered_query = [
+                (k, v)
+                for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                if k.lower() not in _UNSUPPORTED_PSYCOPG_QUERY_PARAMS
+            ]
+            trimmed = urlunsplit(
+                (
+                    parts.scheme,
+                    parts.netloc,
+                    parts.path,
+                    urlencode(filtered_query),
+                    parts.fragment,
+                )
+            )
     return trimmed
 
 
@@ -37,7 +69,10 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = "default-insecure-secret-key-change-in-production-32bytes!"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
-    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
 
     # Supabase Integration & Authentication
     AUTH_PROVIDER: str = "auto"  # "supabase" (strict), "migration", "auto", "local"
@@ -53,8 +88,18 @@ class Settings(BaseSettings):
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: str | list[str]) -> list[str]:
-        if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",") if i.strip()]
+        if isinstance(v, str):
+            trimmed = v.strip()
+            if not trimmed:
+                return ["http://localhost:3000", "http://127.0.0.1:3000"]
+            if trimmed.startswith("["):
+                try:
+                    parsed = json.loads(trimmed)
+                    if isinstance(parsed, list):
+                        return [str(i).strip() for i in parsed if str(i).strip()]
+                except Exception:
+                    pass
+            return [i.strip() for i in trimmed.split(",") if i.strip()]
         elif isinstance(v, list):
             return v
         return ["http://localhost:3000", "http://127.0.0.1:3000"]

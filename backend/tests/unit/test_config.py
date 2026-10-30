@@ -425,3 +425,40 @@ def test_vercel_multi_service_configuration():
         "source": "/(.*)",
         "destination": {"service": "app"},
     }
+
+
+def test_cors_origins_env_var_plain_and_json_formats(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://recoverysim-ai.vercel.app")
+    s_plain = Settings(_env_file=None)
+    assert s_plain.CORS_ORIGINS == ["https://recoverysim-ai.vercel.app"]
+
+    monkeypatch.setenv("CORS_ORIGINS", '["https://recoverysim-ai.vercel.app"]')
+    s_json = Settings(_env_file=None)
+    assert s_json.CORS_ORIGINS == ["https://recoverysim-ai.vercel.app"]
+
+    monkeypatch.setenv("CORS_ORIGINS", "")
+    s_empty = Settings(_env_file=None)
+    assert "http://localhost:3000" in s_empty.CORS_ORIGINS
+
+
+def test_supabase_pooler_url_normalization_and_qualification():
+    from app.core.config import normalize_database_url
+    from app.db.session import _qualify_supabase_pooler_url
+
+    cleaned = normalize_database_url(
+        "postgres://recovery_api:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&pgbouncer=true&supa=base-pooler.x"
+    )
+    assert (
+        cleaned
+        == "postgresql+psycopg://recovery_api:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require"
+    )
+
+    qualified = _qualify_supabase_pooler_url(
+        cleaned,
+        supabase_url="https://wopmempdlkevhvlyjrsx.supabase.co",
+    )
+    assert (
+        qualified
+        == "postgresql+psycopg://recovery_api.wopmempdlkevhvlyjrsx:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require"
+    )
+

@@ -43,6 +43,10 @@ export default function LoginPage() {
               router.replace("/onboarding");
               return;
             }
+            if (profileErr instanceof ApiError && profileErr.status >= 500) {
+              setError(`Backend service error (HTTP ${profileErr.status}): ${profileErr.message}`);
+              return;
+            }
             // Invalid, expired, or mismatched token -> purge stale local session and stay on login page
             clearLocalSession();
           }

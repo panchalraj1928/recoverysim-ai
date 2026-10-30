@@ -35,6 +35,8 @@ export default function DashboardPage() {
   const [redirecting, setRedirecting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   const handleDocumentCountChange = useCallback((cnt: number) => {
     setDocumentCount(cnt);
@@ -59,6 +61,7 @@ export default function DashboardPage() {
             router.replace("/onboarding");
             return;
           }
+          setBackendError(null);
           setCurrentUser(userRes);
 
           // Fetch current workspace info
@@ -84,10 +87,26 @@ export default function DashboardPage() {
             router.replace("/onboarding");
             return;
           }
-          console.warn("Dashboard profile authentication failed; clearing stale session and redirecting to login.");
-          clearLocalSession();
-          setRedirecting(true);
-          router.replace("/login");
+
+          if (apiErr instanceof ApiError && (apiErr.status === 401 || apiErr.status === 403)) {
+            console.warn(
+              "Dashboard profile authentication failed; clearing stale session and redirecting to login.",
+              { status: apiErr.status, message: apiErr.message }
+            );
+            clearLocalSession();
+            setRedirecting(true);
+            router.replace("/login");
+            return;
+          }
+
+          const errMsg =
+            apiErr instanceof ApiError
+              ? `Backend returned HTTP ${apiErr.status}: ${apiErr.message}`
+              : apiErr instanceof Error
+                ? apiErr.message
+                : "Could not reach the RecoverySim AI backend API.";
+          console.error("Dashboard backend service error on /users/me:", apiErr);
+          setBackendError(errMsg);
           return;
         }
       } catch (err) {
@@ -101,7 +120,13 @@ export default function DashboardPage() {
     }
 
     loadData();
-  }, [router]);
+  }, [router, retryCount]);
+
+  function handleRetryConnection() {
+    setLoading(true);
+    setBackendError(null);
+    setRetryCount((prev) => prev + 1);
+  }
 
   async function handleRefreshSession() {
     setRefreshing(true);
@@ -142,7 +167,60 @@ export default function DashboardPage() {
     );
   }
 
-  if (!currentUser || !workspace) {
+  if (backendError) {
+    return (
+      <div className="flex flex-1 items-center justify-center min-h-[70vh] p-6">
+        <div className="w-full max-w-lg rounded-2xl border border-rose-500/30 bg-zinc-900/70 p-8 shadow-2xl backdrop-blur-xl space-y-5">
+          <div className="flex items-start gap-3">
+            <div className="h-10 w-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center shrink-0">
+              <svg
+                className="w-5 h-5 text-rose-400"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                />
+              </svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-white">Backend Service Error</h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Your authentication session is active, but the backend API returned a server error while loading your profile.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3.5 text-xs font-mono text-rose-300 break-words">
+            {backendError}
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="px-4 py-2 rounded-xl border border-zinc-700 bg-zinc-800/80 text-xs font-semibold text-zinc-300 hover:bg-zinc-700 transition-colors"
+            >
+              Sign Out
+            </button>
+            <button
+              type="button"
+              onClick={handleRetryConnection}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shadow-lg shadow-indigo-600/30 transition-colors"
+            >
+              Retry Connection
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
     return null;
   }
 

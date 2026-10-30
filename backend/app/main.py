@@ -1,18 +1,25 @@
-from fastapi import FastAPI, Response
-from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
+import sys
+from pathlib import Path
 
-from app.api.router import api_router
-from app.core.config import settings
-from app.core.exception_handlers import (
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(_BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_DIR))
+
+from fastapi import FastAPI, Response  # noqa: E402
+from fastapi.exceptions import RequestValidationError  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
+from app.api.router import api_router  # noqa: E402
+from app.core.config import settings  # noqa: E402
+from app.core.exception_handlers import (  # noqa: E402
     recoverysim_exception_handler,
     unhandled_exception_handler,
     validation_exception_handler,
 )
-from app.core.exceptions import RecoverySimException
-from app.core.middleware import RequestCorrelationMiddleware
-from app.lifespan import lifespan
-from app.monitoring.metrics import get_latest_metrics
+from app.core.exceptions import RecoverySimException  # noqa: E402
+from app.core.middleware import RequestCorrelationMiddleware  # noqa: E402
+from app.lifespan import lifespan  # noqa: E402
+from app.monitoring.metrics import get_latest_metrics  # noqa: E402
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
