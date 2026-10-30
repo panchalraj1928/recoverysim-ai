@@ -42,6 +42,7 @@ app.add_middleware(
 
 # 3. Prometheus Metrics Endpoint
 @app.get("/metrics", tags=["Monitoring"], include_in_schema=False)
+@app.get("/api/metrics", tags=["Monitoring"], include_in_schema=False)
 def metrics_endpoint() -> Response:
     metrics_data, content_type = get_latest_metrics()
     return Response(content=metrics_data, media_type=content_type)
@@ -49,6 +50,7 @@ def metrics_endpoint() -> Response:
 
 # 4. Root Endpoint
 @app.get("/", tags=["Root"])
+@app.get("/api", tags=["Root"], include_in_schema=False)
 def root():
     return {
         "name": settings.PROJECT_NAME,

@@ -384,3 +384,44 @@ def test_vercel_api_entrypoint_exports_fastapi_app():
 
     assert hasattr(module, "app")
     assert isinstance(module.app, FastAPI)
+
+
+def test_vercel_multi_service_configuration():
+    import json
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[3]
+    vercel_json_path = repo_root / "vercel.json"
+    assert vercel_json_path.exists(), "Root vercel.json must exist"
+
+    config = json.loads(vercel_json_path.read_text(encoding="utf-8"))
+    assert "services" in config, "vercel.json must define 'services'"
+
+    services = config["services"]
+    assert "app" in services, "Frontend service 'app' must be configured"
+    assert "backend" in services, "Backend service 'backend' must be configured"
+
+    # Validate service roots and entrypoints exist on disk
+    app_service = services["app"]
+    assert app_service["root"] == "."
+    assert app_service["framework"] == "nextjs"
+    assert (repo_root / app_service["root"] / "package.json").exists()
+    assert (repo_root / app_service["root"] / "next.config.ts").exists()
+
+    backend_service = services["backend"]
+    assert backend_service["root"] == "backend"
+    assert backend_service["framework"] == "fastapi"
+    assert backend_service["entrypoint"] == "app/main.py"
+    assert (repo_root / backend_service["root"] / backend_service["entrypoint"]).exists()
+
+    # Validate public routing rewrites (/api/* -> backend, /* -> app)
+    rewrites = config.get("rewrites", [])
+    assert len(rewrites) >= 2
+    assert rewrites[0] == {
+        "source": "/api/(.*)",
+        "destination": {"service": "backend"},
+    }
+    assert rewrites[-1] == {
+        "source": "/(.*)",
+        "destination": {"service": "app"},
+    }
